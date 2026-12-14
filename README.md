@@ -67,6 +67,12 @@ so if you move it the player looks for it again at startup. `-m` takes a
 CoreMIDI destination name (or part of one) from `--list-midi` instead of an ALSA
 address. The media keys (MPRIS) and the snap / AppImage packages are Linux-only.
 
+**macOS app:** `packaging/macos/build-app.sh` builds the player and wraps it in
+`build/macos/OPL3 RetroWave MIDI Player.app`, with SDL bundled so it runs
+without Homebrew. Drag it to `/Applications`; MIDI files and folders can be
+dropped on its icon or window. It is ad-hoc signed, not notarized, so on another
+Mac use right-click > Open the first time.
+
 ---
 
 ## Build from source
