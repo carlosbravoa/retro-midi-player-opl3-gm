@@ -10,6 +10,13 @@
 #include <fstream>
 #include <map>
 
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/IOKitLib.h>
+#include <IOKit/IOBSD.h>
+#include <IOKit/serial/IOSerialKeys.h>
+#endif
+
 namespace fs = std::filesystem;
 
 std::string serial_dev_path(const std::string &dev)
@@ -24,6 +31,45 @@ std::string serial_dev_tty(const std::string &dev)
     if (ec) p = dev;
     return p.filename().string();
 }
+
+#ifdef __APPLE__
+
+static std::string cf_to_string(CFTypeRef v)
+{
+    char buf[512] = "";
+    if (v && CFGetTypeID(v) == CFStringGetTypeID())
+        CFStringGetCString((CFStringRef)v, buf, sizeof buf, kCFStringEncodingUTF8);
+    return buf;
+}
+
+std::vector<SerialPort> serial_ports_enumerate()
+{
+    std::vector<SerialPort> out;
+    CFMutableDictionaryRef match = IOServiceMatching(kIOSerialBSDServiceValue);
+    io_iterator_t it = 0;
+    if (!match || IOServiceGetMatchingServices(kIOMainPortDefault, match, &it) != KERN_SUCCESS)
+        return out;
+    for (io_object_t svc; (svc = IOIteratorNext(it)); IOObjectRelease(svc)) {
+        // Only USB devices: the Bluetooth and debug ports have no USB ancestor.
+        CFTypeRef prod = IORegistryEntrySearchCFProperty(svc, kIOServicePlane,
+            CFSTR("USB Product Name"), kCFAllocatorDefault,
+            kIORegistryIterateRecursively | kIORegistryIterateParents);
+        CFTypeRef path = IORegistryEntryCreateCFProperty(svc, CFSTR(kIOCalloutDeviceKey),
+                                                         kCFAllocatorDefault, 0);
+        std::string dev = cf_to_string(path), desc = cf_to_string(prod);
+        bool usb = prod != nullptr;
+        if (prod) CFRelease(prod);
+        if (path) CFRelease(path);
+        if (!usb || dev.empty()) continue;
+        out.push_back(SerialPort{ fs::path(dev).filename().string(), desc, std::string() });
+    }
+    IOObjectRelease(it);
+    std::sort(out.begin(), out.end(),
+              [](const SerialPort &a, const SerialPort &b) { return a.name < b.name; });
+    return out;
+}
+
+#else
 
 std::vector<SerialPort> serial_ports_enumerate()
 {
@@ -61,16 +107,35 @@ std::vector<SerialPort> serial_ports_enumerate()
     return out;
 }
 
+#endif
+
+std::string serial_default_device()
+{
+    std::vector<SerialPort> ports = serial_ports_enumerate();
+    for (const SerialPort &p : ports)
+        if (p.desc.find("RetroWave") != std::string::npos) return p.device();
+    if (!ports.empty()) return ports[0].device();
+#ifdef __APPLE__
+    return "cu.usbmodem101";
+#else
+    return "ttyACM0";
+#endif
+}
+
 void serial_ports_list()
 {
     std::vector<SerialPort> ports = serial_ports_enumerate();
     if (ports.empty()) {
+#ifdef __APPLE__
+        printf("No USB-serial devices found (cu.usbmodem* / cu.usbserial*).\n");
+#else
         printf("No USB-serial devices found (ttyACM* / ttyUSB*).\n");
+#endif
         return;
     }
     printf("USB-serial devices (use with -d):\n");
     for (const SerialPort &p : ports) {
-        printf("  %-10s %s\n", p.name.c_str(), p.desc.c_str());
-        if (!p.stable.empty()) printf("  %-10s stable name: %s\n", "", p.stable.c_str());
+        printf("  %-18s %s\n", p.name.c_str(), p.desc.c_str());
+        if (!p.stable.empty()) printf("  %-18s stable name: %s\n", "", p.stable.c_str());
     }
 }

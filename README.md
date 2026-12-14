@@ -40,6 +40,15 @@ dev packages:
 sudo apt install build-essential cmake git libsdl2-dev libasound2-dev
 ```
 
+On **macOS** (Apple Silicon or Intel): the Xcode command-line tools plus
+[Homebrew](https://brew.sh) `cmake` and SDL2. External MIDI uses CoreMIDI, which
+is part of the system:
+
+```sh
+xcode-select --install
+brew install cmake sdl2
+```
+
 **To build the snap:** `snapcraft` and `lxd`:
 
 ```sh
@@ -50,6 +59,13 @@ sudo snap install lxd && sudo lxd init --auto
 **Hardware (optional):** a RetroWave OPL3 Express (USB-serial, 2 Mbaud) for
 Board output; any ALSA MIDI device for External output. Neither is required —
 without them the player uses PC audio.
+
+**macOS notes:** the board shows up as `/dev/cu.usbmodemNNN` (no driver
+needed) and is found automatically; `--list-ports` and the PORT dialog list it
+by its USB name. The node name follows the USB port the board is plugged into,
+so if you move it the player looks for it again at startup. `-m` takes a
+CoreMIDI destination name (or part of one) from `--list-midi` instead of an ALSA
+address. The media keys (MPRIS) and the snap / AppImage packages are Linux-only.
 
 ---
 

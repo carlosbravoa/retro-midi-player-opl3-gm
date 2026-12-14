@@ -22,8 +22,14 @@ struct Config {
     int  outmode = -1;      // output: -1 auto, 0 PC, 1 BOARD, 2 EXT-MIDI
     int  win_w   = 980;     // GUI window size
     int  win_h   = 600;
-    // Board serial device: "ttyACM0", "/dev/ttyUSB1", ... or "none" (PC only).
+    // Board serial device: "ttyACM0", "/dev/ttyUSB1", ... "none" (PC only), or
+    // "auto" (find it: serial_default_device()). macOS names the node after
+    // the USB port the board is on, so there is no fixed first guess there.
+#ifdef __APPLE__
+    std::string serial_dev = "auto";
+#else
     std::string serial_dev = "ttyACM0";
+#endif
     int  volume  = 100;     // PC output volume, percent (0..200)
     std::string midi_dev;       // last external MIDI device ("Client name:port")
     std::string last_folder;    // folder reopened when started with no files

@@ -37,11 +37,24 @@ BIN="$SCRIPT_DIR/opl3-rw-midi-player"
 
 mkdir -p "$OBJ_DIR"
 
+# ── Platform ──────────────────────────────────────────────────────────────────
+# External MIDI is ALSA on Linux and CoreMIDI on macOS (same class, two files).
+if [ "$(uname -s)" = "Darwin" ]; then
+    MIDI_UNIT="coremidi"
+    PLATFORM_LIBS="-framework CoreMIDI -framework CoreFoundation -framework IOKit"
+    SDL_HINT="brew install sdl2"
+else
+    MIDI_UNIT="alsamidi"
+    PLATFORM_LIBS="-lasound"
+    SDL_HINT="sudo apt install libsdl2-dev"
+fi
+NCPU="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
+
 # ── SDL2 (required) ───────────────────────────────────────────────────────────
 SDL_CFLAGS="$(sdl2-config --cflags 2>/dev/null || pkg-config --cflags sdl2 2>/dev/null || true)"
 SDL_LIBS="$(sdl2-config --libs 2>/dev/null || pkg-config --libs sdl2 2>/dev/null || true)"
 if [ -z "$SDL_LIBS" ]; then
-    echo "ERROR: SDL2 not found. Install it, e.g.: sudo apt install libsdl2-dev" >&2
+    echo "ERROR: SDL2 not found. Install it, e.g.: $SDL_HINT" >&2
     exit 1
 fi
 
@@ -82,7 +95,7 @@ else
         -DWITH_GENADLDATA=OFF \
         -DWITH_OLD_UTILS=OFF \
         2>&1 | grep -v "^--" || true
-    cmake --build "$BUILD_DIR" --parallel "$(nproc)"
+    cmake --build "$BUILD_DIR" --parallel "$NCPU"
     cmake --install "$BUILD_DIR"
     echo ">>> libADLMIDI installed to $INSTALL_DIR"
 fi
@@ -108,24 +121,24 @@ MPRIS_CFLAGS=""; MPRIS_LIBS=""
 if pkg-config --exists libsystemd 2>/dev/null; then
     MPRIS_CFLAGS="-DHAVE_MPRIS $(pkg-config --cflags libsystemd)"
     MPRIS_LIBS="$(pkg-config --libs libsystemd)"
-else
+elif [ "$(uname -s)" != "Darwin" ]; then
     echo ">>> libsystemd-dev not found: building without desktop media-key (MPRIS) support"
 fi
-for u in playlist alsamidi config serial_ports durations mpris board_writer engine fanout_chip gui main; do
+for u in playlist "$MIDI_UNIT" config serial_ports durations mpris board_writer engine fanout_chip gui main; do
     $CXX $CXXFLAGS $INC $MPRIS_CFLAGS -DAPP_VERSION="\"${APP_VERSION:-dev}\"" -c "$SCRIPT_DIR/src/$u.cpp" -o "$OBJ_DIR/$u.o"
 done
 
-# Link (-lasound for the external ALSA MIDI output).
+# Link ($PLATFORM_LIBS: the external MIDI output, and on macOS port discovery).
 $CXX $CXXFLAGS -o "$BIN" \
     "$OBJ_DIR/opl.o" "$OBJ_DIR/retrowave_serial.o" \
-    "$OBJ_DIR/playlist.o" "$OBJ_DIR/alsamidi.o" "$OBJ_DIR/config.o" "$OBJ_DIR/serial_ports.o" "$OBJ_DIR/durations.o" "$OBJ_DIR/mpris.o" "$OBJ_DIR/board_writer.o" \
+    "$OBJ_DIR/playlist.o" "$OBJ_DIR/$MIDI_UNIT.o" "$OBJ_DIR/config.o" "$OBJ_DIR/serial_ports.o" "$OBJ_DIR/durations.o" "$OBJ_DIR/mpris.o" "$OBJ_DIR/board_writer.o" \
     "$OBJ_DIR/engine.o" "$OBJ_DIR/fanout_chip.o" "$OBJ_DIR/gui.o" "$OBJ_DIR/main.o" \
-    -L"$INSTALL_DIR/lib" -lADLMIDI $SDL_LIBS $MPRIS_LIBS -lasound -lm -lpthread
+    -L"$INSTALL_DIR/lib" -lADLMIDI $SDL_LIBS $MPRIS_LIBS $PLATFORM_LIBS -lm -lpthread
 
 echo ""
 echo ">>> Done: $BIN"
 echo ""
 echo "Try:"
 echo "  ./opl3-rw-midi-player -d - /path/to/midis/     # GUI, dry-run board (PC audio)"
-echo "  ./opl3-rw-midi-player /path/to/midis/          # GUI, board on /dev/ttyACM0 + PC"
+echo "  ./opl3-rw-midi-player /path/to/midis/          # GUI, board + PC"
 echo "  ./opl3-rw-midi-player --list-banks             # list instrument banks"

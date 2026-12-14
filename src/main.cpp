@@ -39,12 +39,21 @@ static void usage(const char *prog)
 "Express (and/or your PC's speakers) via libADLMIDI FM synthesis.\n\n"
 "Usage: %s [options] [folder | file.mid ...]\n\n"
 "Options:\n"
+#ifdef __APPLE__
+"  -d DEV        RetroWave serial device, e.g. cu.usbmodem101 (default: the one\n"
+"                last used, initially auto-detected; 'auto' = detect; '-' =\n"
+"                dry-run framing with no hardware; 'none' = PC audio only).\n"
+"                Also selectable in the GUI with the PORT button.\n"
+"  -m PORT       External MIDI device (CoreMIDI): a name from --list-midi, or\n"
+"                'auto' for the first one found. Enables the External output.\n"
+#else
 "  -d DEV        RetroWave serial device, e.g. ttyUSB1 or /dev/ttyUSB1 (default:\n"
-"                the one last used, initially ttyACM0; '-' = dry-run framing\n"
-"                with no hardware; 'none' = PC audio only). Also selectable\n"
-"                in the GUI with the PORT button.\n"
+"                the one last used, initially ttyACM0; 'auto' = detect; '-' =\n"
+"                dry-run framing with no hardware; 'none' = PC audio only).\n"
+"                Also selectable in the GUI with the PORT button.\n"
 "  -m PORT       External MIDI device (ALSA), e.g. '20:0' or a client name, or\n"
 "                'auto' for the first one found. Enables the External output.\n"
+#endif
 "  -r            Recurse into subfolders when scanning folders\n"
 "  -b N          Start on libADLMIDI built-in bank #N (default: a General MIDI\n"
 "                bank if present)\n"
@@ -58,8 +67,8 @@ static void usage(const char *prog)
 "  -h, --help    This help\n\n"
 "In the GUI: click a track to play it, click the progress bar to seek, use OUT:\n"
 "to switch Board / PC / External MIDI, BANK < > (or [ ]) to change FM\n"
-"instruments (Board/PC only), SHUF/LOOP toggles, and OPEN FOLDER (needs zenity\n"
-"or kdialog) or drag files/folders onto the window to add more music; '/'\n"
+"instruments (Board/PC only), SHUF/LOOP toggles, and OPEN FOLDER (on Linux needs\n"
+"zenity or kdialog) or drag files/folders onto the window to add more music; '/'\n"
 "finds a track by name. Click a visualizer bar to mute that OPL3 channel,\n"
 "right-click to solo it, 'u' to unmute all. Started with no files, the GUI\n"
 "reopens the last folder. Press '?' in the player for all the keys.\n", prog);
@@ -98,10 +107,11 @@ int main(int argc, char **argv)
     int  loop = cfg.loop;   // 0 off, 1 track, 2 playlist
     int  bank = cfg.bank;
     std::vector<std::string> inputs;
+    bool dev_given = false;   // -d on the command line
 
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
-        if      (!strcmp(a, "-d") && i + 1 < argc) serial_dev = argv[++i];
+        if      (!strcmp(a, "-d") && i + 1 < argc) { serial_dev = argv[++i]; dev_given = true; }
         else if (!strcmp(a, "-m") && i + 1 < argc) midi_port = argv[++i];
         else if (!strcmp(a, "-r")) recurse = true;
         else if (!strcmp(a, "-s")) shuffle = true;
@@ -121,6 +131,14 @@ int main(int argc, char **argv)
     // more banks would index past the bank table: fall back to the default.
     if (bank < 0 || bank >= adl_getBanksCount()) bank = default_bank();
     if ((serial_dev == "none") || serial_dev == "off") serial_dev.clear();
+    if (serial_dev == "auto") serial_dev = serial_default_device();
+#ifdef __APPLE__
+    // The remembered node is named after the USB port the board was on; if the
+    // board has moved, find it again rather than start without it.
+    if (!dev_given && !serial_dev.empty() && serial_dev != "-"
+        && !std::filesystem::exists(serial_dev_path(serial_dev)))
+        serial_dev = serial_default_device();
+#endif
 
     // ── Build the playlist ────────────────────────────────────────────────────
     Playlist playlist;

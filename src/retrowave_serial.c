@@ -20,6 +20,10 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#ifdef __APPLE__
+#include <sys/select.h>
+#include <IOKit/serial/ioss.h>   // IOSSIOSPEED: baud rates termios has no B* for
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -135,10 +139,22 @@ bool retrowave_send(const uint8_t *buf, size_t len)
 		{
 			// USB buffer full: 2 Mbaud drains it quickly, so a long wait
 			// means the device has wedged.
+#ifdef __APPLE__
+			// poll() on macOS has a history of not supporting tty devices;
+			// select() does.  A hung-up device fails the next write().
+			fd_set wfds;
+			FD_ZERO(&wfds);
+			FD_SET(rw_fd, &wfds);
+			struct timeval tv = { 0, 500000 };
+			int pr = select(rw_fd + 1, NULL, &wfds, NULL, &tv);
+			if (pr > 0 || (pr < 0 && errno == EINTR))
+				continue;
+#else
 			struct pollfd pfd = { rw_fd, POLLOUT, 0 };
 			int pr = poll(&pfd, 1, 500);
 			if (pr > 0 && !(pfd.revents & (POLLERR | POLLHUP)))
 				continue;
+#endif
 			rw_fail(pr == 0 ? "write timeout" : "device hung up");
 			return false;
 		}
@@ -259,7 +275,11 @@ void retrowave_reset(void)
 bool retrowave_open(const char *dev)
 {
 	if (dev == NULL || dev[0] == '\0')
+#ifdef __APPLE__
+		dev = "cu.usbmodem101";
+#else
 		dev = "ttyACM0";
+#endif
 	rw_err[0] = '\0';
 
 	if (strcmp(dev, "-") == 0)
@@ -291,10 +311,22 @@ bool retrowave_open(const char *dev)
 	cfmakeraw(&tio);
 	tio.c_cflag |= (CLOCAL | CREAD);
 	tio.c_cflag &= ~CRTSCTS;
+#ifdef __APPLE__
+	// macOS termios only takes the classic rates; anything else is set
+	// afterwards with IOSSIOSPEED (and must be: tcsetattr resets the speed).
+	cfsetispeed(&tio, B230400);
+	cfsetospeed(&tio, B230400);
+	if (tcsetattr(rw_fd, TCSANOW, &tio) != 0)
+		return rw_open_fail("cannot configure", path);
+	speed_t speed = 2000000;      // 2 Mbaud — mandatory
+	if (ioctl(rw_fd, IOSSIOSPEED, &speed) != 0)
+		return rw_open_fail("cannot set 2 Mbaud on", path);
+#else
 	cfsetispeed(&tio, B2000000);  // 2 Mbaud — mandatory
 	cfsetospeed(&tio, B2000000);
 	if (tcsetattr(rw_fd, TCSANOW, &tio) != 0)
 		return rw_open_fail("cannot set 2 Mbaud on", path);
+#endif
 
 	retrowave_active = true;
 	retrowave_reset();
