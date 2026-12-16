@@ -24,7 +24,8 @@
 // fails (e.g. unplugged mid-song) — poll it to notice a lost board.
 extern volatile bool retrowave_active;
 
-// Open the board.  dev is an absolute path or a name under /dev/; pass
+// Open the board.  dev is an absolute path or a name under /dev/ (on macOS use
+// the "cu.*" node, e.g. cu.usbmodem101 — "tty.*" waits for a carrier); pass
 // "-" for a dry run (frames are discarded, useful for testing without hardware).
 // Performs a full chip reset on success.  Returns true on success; on failure
 // prints an error, leaves retrowave_active false, and returns false.

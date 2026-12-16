@@ -10,6 +10,10 @@
  * Engine::on_raw_event), so they stay on the same playback clock.
  *
  * ALSA sequencer usage adapted from the sibling descent-hmp-player/hmpplay.cpp.
+ *
+ * macOS: the same class is implemented on CoreMIDI (coremidi.cpp) and keeps its
+ * name. There a port's `addr` is the destination's CoreMIDI unique id, and
+ * open() also accepts a destination name (exact, or any part of it).
  */
 #ifndef ALSAMIDI_HPP
 #define ALSAMIDI_HPP
@@ -75,7 +79,14 @@ public:
     static std::vector<MidiPort> enumerate();
 
 private:
+#ifdef __APPLE__
+    typedef unsigned int *SeqHandle;   // non-null while open (points at m_out)
+    unsigned int m_out  = 0;           // MIDIPortRef: our output port
+    unsigned int m_dest = 0;           // MIDIEndpointRef: where events go
+    SeqHandle    m_seq  = nullptr;
+#else
     _snd_seq   *m_seq  = nullptr;
+#endif
     int         m_port = -1;      // our source port id
     int         m_dst_client = -1;
     int         m_dst_port   = -1;

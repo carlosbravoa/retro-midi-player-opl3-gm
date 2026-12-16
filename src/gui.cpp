@@ -604,6 +604,9 @@ void finish_drop()
 bool pick_folder(std::string &out)
 {
     const char *cmds[] = {
+#ifdef __APPLE__
+        "osascript -e 'POSIX path of (choose folder with prompt \"Add a folder of MIDI files\")' 2>/dev/null",
+#endif
         "zenity --file-selection --directory 2>/dev/null",
         "kdialog --getexistingdirectory . 2>/dev/null",
         nullptr
@@ -650,7 +653,7 @@ void poll_pick_folder()
         folder = g_pick_result;
     }
     if (folder.empty()) {
-        fprintf(stderr, "Open Folder: cancelled, or no zenity/kdialog. Folders can also be passed on the command line.\n");
+        fprintf(stderr, "Open Folder: cancelled, or no folder dialog available (Linux: zenity/kdialog). Folders can also be passed on the command line.\n");
         return;
     }
     add_music({ folder });
@@ -746,7 +749,7 @@ void submit_custom_port()
     std::string d = g_port_text;
     size_t a = d.find_first_not_of(' '), b = d.find_last_not_of(' ');
     d = (a == std::string::npos) ? "" : d.substr(a, b - a + 1);
-    if (d.empty()) { g_port_msg = "type a device first, e.g. /dev/ttyUSB1"; return; }
+    if (d.empty()) { g_port_msg = "type a device first, e.g. " SERIAL_DEV_EXAMPLE; return; }
     select_port(d == "none" || d == "off" ? std::string() : d);
 }
 
@@ -763,9 +766,9 @@ void port_dialog_key(const SDL_Event &e)
     case SDLK_ESCAPE: close_port_dialog(); break;
     case SDLK_RETURN: case SDLK_KP_ENTER: submit_custom_port(); break;
     case SDLK_BACKSPACE: if (!g_port_text.empty()) g_port_text.pop_back(); break;
-    case SDLK_u: if (e.key.keysym.mod & KMOD_CTRL) g_port_text.clear(); break;
+    case SDLK_u: if (e.key.keysym.mod & (KMOD_CTRL | KMOD_GUI)) g_port_text.clear(); break;
     case SDLK_v:
-        if (e.key.keysym.mod & KMOD_CTRL) {
+        if (e.key.keysym.mod & (KMOD_CTRL | KMOD_GUI)) {
             char *clip = SDL_GetClipboardText();
             for (const char *c = clip; c && *c; ++c)
                 if (*c > ' ' && *c < 127 && g_port_text.size() < 200) g_port_text += *c;

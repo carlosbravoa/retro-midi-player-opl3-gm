@@ -6,12 +6,24 @@
  * each under /dev/serial/by-id/ (built from the USB vendor/product/serial);
  * when one exists we prefer it, so a saved port keeps pointing at the same
  * physical device.
+ *
+ * macOS: the ports are the IOKit serial services with a USB ancestor, opened
+ * through their "callout" node (/dev/cu.usbmodem101, /dev/cu.usbserial-XXXX).
+ * There is no by-id directory; the node name comes from the USB serial number
+ * or the port the device is plugged into, so it is already fairly stable.
  */
 #ifndef SERIAL_PORTS_HPP
 #define SERIAL_PORTS_HPP
 
 #include <string>
 #include <vector>
+
+// Shown where the user is asked to type a device.
+#ifdef __APPLE__
+#define SERIAL_DEV_EXAMPLE "cu.usbmodem101"
+#else
+#define SERIAL_DEV_EXAMPLE "/dev/ttyUSB1"
+#endif
 
 struct SerialPort {
     std::string name;     // kernel name, "ttyUSB1"
@@ -22,8 +34,13 @@ struct SerialPort {
     const std::string &device() const { return stable.empty() ? name : stable; }
 };
 
-// ttyACM* then ttyUSB*, each in numeric order.
+// ttyACM* then ttyUSB*, each in numeric order (macOS: cu.* by name).
 std::vector<SerialPort> serial_ports_enumerate();
+
+// The device to try when none has been chosen: the port whose USB product
+// name says RetroWave, else the first port found, else the platform's usual
+// first CDC-ACM name ("ttyACM0"; macOS "cu.usbmodem101").
+std::string serial_default_device();
 
 // A device as given by the user ("ttyUSB1", "/dev/ttyUSB1", a by-id path, any
 // absolute path) -> the path to open.
