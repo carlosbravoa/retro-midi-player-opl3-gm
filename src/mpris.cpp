@@ -13,8 +13,9 @@ void mpris_update(const MprisState &, std::vector<MprisCommand> &) { }
 
 #include <systemd/sd-bus.h>
 
-#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <string>
 #include <unistd.h>
 
 namespace {
@@ -28,6 +29,17 @@ sd_bus_slot *g_slot_root = nullptr, *g_slot_player = nullptr;
 MprisState   g_st;
 int          g_track_no = 0;                 // bumped per title, for a unique track id
 std::vector<MprisCommand> g_cmds;
+
+// The name we take on the bus. Snap confinement only grants the snap's own name
+// (any other needs a manual store review). Check that the snap is ours: the
+// variable is also inherited when started from another snap's terminal.
+const char *player_name()
+{
+    static const char SNAP[] = "retro-midi-player-opl3-gm";
+    const char *inst = getenv("SNAP_INSTANCE_NAME");
+    if (inst && !strncmp(inst, SNAP, sizeof SNAP - 1)) return inst;
+    return "opl3-rw-midi-player";
+}
 
 const char *status_name(MprisState::Status s)
 {
@@ -171,12 +183,10 @@ bool mpris_start()
     // One well-known name per player; a second copy of us adds its pid, as the
     // MPRIS spec asks.
     if (r >= 0) {
-        r = sd_bus_request_name(g_bus, "org.mpris.MediaPlayer2.opl3-rw-midi-player", 0);
-        if (r < 0) {
-            char name[96];
-            snprintf(name, sizeof name, "org.mpris.MediaPlayer2.opl3-rw-midi-player.instance%d", (int)getpid());
-            r = sd_bus_request_name(g_bus, name, 0);
-        }
+        const std::string name = std::string("org.mpris.MediaPlayer2.") + player_name();
+        r = sd_bus_request_name(g_bus, name.c_str(), 0);
+        if (r < 0)
+            r = sd_bus_request_name(g_bus, (name + ".instance" + std::to_string(getpid())).c_str(), 0);
     }
     if (r < 0) { mpris_stop(); return false; }
     return true;

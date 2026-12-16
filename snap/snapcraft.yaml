@@ -1,6 +1,6 @@
 name: retro-midi-player-opl3-gm
 base: core24
-version: '1.3.0'
+version: '1.3.1'
 title: OPL3 RetroWave MIDI Player
 license: AGPL-3.0-or-later
 contact: https://github.com/carlosbravoa/retro-midi-player-opl3-gm/issues
@@ -51,11 +51,11 @@ layout:
     bind: $SNAP/usr/share/alsa
 
 slots:
-  # The player publishes org.mpris.MediaPlayer2.opl3-rw-midi-player on the
-  # session bus so media keys and the desktop's player widget can control it.
+  # The player publishes org.mpris.MediaPlayer2.<snap name> on the session bus so
+  # media keys and the desktop's player widget can control it. Don't add a
+  # `name:` here: a custom name sends every upload to manual store review.
   mpris:
     interface: mpris
-    name: opl3-rw-midi-player
 
 apps:
   retro-midi-player-opl3-gm:
